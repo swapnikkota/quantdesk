@@ -3,6 +3,7 @@ import json
 import os
 import pkgutil
 import stat
+import sys
 import subprocess
 import threading
 from functools import partial
@@ -85,6 +86,7 @@ def test_download_rejects_bad_checksum(fake_github):
     assert not (folder / "dl" / name).exists()
 
 
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="bash script for macOS")
 def test_mac_swap_script(tmp_path):
     """Runs the macOS swap script with stubbed `open`/`xattr` against a fake bundle."""
     app = tmp_path / "Applications" / "QuantDesk.app"

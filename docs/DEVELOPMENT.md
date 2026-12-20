@@ -54,6 +54,10 @@ python scripts/release.py 0.2.0          # runs tests, bumps version, dates CHAN
 git push origin main --follow-tags       # starts the Release workflow
 ```
 
+No terminal handy? Bump `__version__` and the CHANGELOG in a normal commit, then on GitHub
+open **Actions → Release → Run workflow** and enter the version (e.g. `0.2.0`). It builds and
+tags the release the same way.
+
 About 10–15 minutes later the release is on
 `https://github.com/swapnikkota/quantdesk/releases`, with:
 
