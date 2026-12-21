@@ -6,6 +6,8 @@ shown in the app's update dialog. Add entries under **[Unreleased]** as you work
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
 ### Fixed
 - **Check for updates failed on the packaged app** with "CERTIFICATE_VERIFY_FAILED ... unable to get
   local issuer certificate". The app now ships its own list of trusted certificate authorities.
