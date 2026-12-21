@@ -6,6 +6,8 @@ shown in the app's update dialog. Add entries under **[Unreleased]** as you work
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 - **Parameter sweep tab.** Try a range of one or two strategy settings and compare them on a
   heatmap. By default the last 30% of the date range is held out: every setting is scored on
