@@ -51,9 +51,11 @@ class Synthetic(DataSource):
     def fetch_bars(self, symbol: str, start: date, end: date, interval: str) -> pd.DataFrame:
         if interval not in ("1d", "1wk"):
             raise DataError("Synthetic source supports daily/weekly bars only")
-        # always simulate from a fixed anchor so a symbol's path never depends on the requested window
+        # Simulate one fixed path per symbol (fixed start and a far-off fixed end) and return the
+        # requested slice, so the same dates always give the same prices whatever range is asked for.
         anchor = min(pd.Timestamp("2015-01-02"), pd.Timestamp(start))
-        idx = pd.bdate_range(anchor, end, freq="W-FRI" if interval == "1wk" else "B")
+        horizon = max(pd.Timestamp(end), pd.Timestamp("2040-12-31"))
+        idx = pd.bdate_range(anchor, horizon, freq="W-FRI" if interval == "1wk" else "B")
         if len(idx) == 0:
             raise DataError("empty date range")
         rng = np.random.default_rng(self.p.seed + zlib.crc32(symbol.encode()) % 100000)
@@ -77,4 +79,4 @@ class Synthetic(DataSource):
         volume = rng.integers(500_000, 5_000_000, n)
         df = pd.DataFrame({"open": open_, "high": high, "low": low, "close": close, "volume": volume},
                           index=idx)
-        return df[df.index >= pd.Timestamp(start)]
+        return df[(df.index >= pd.Timestamp(start)) & (df.index <= pd.Timestamp(end))]

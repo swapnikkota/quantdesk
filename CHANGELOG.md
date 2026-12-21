@@ -6,6 +6,22 @@ shown in the app's update dialog. Add entries under **[Unreleased]** as you work
 
 ## [Unreleased]
 
+### Added
+- **Parameter sweep tab.** Try a range of one or two strategy settings and compare them on a
+  heatmap. By default the last 30% of the date range is held out: every setting is scored on
+  the earlier data and again on the held-back data, with a plain-language verdict on whether the
+  best setting holds up or looks overfitted. "Use selected settings" copies a row back into the
+  strategy panel.
+- **Risk report tab.** Return distribution with VaR and CVaR, rolling Sharpe, rolling volatility,
+  the five deepest drawdowns (peak, trough, recovery, length), and statistics such as skew,
+  kurtosis, ulcer index, losing streaks and time invested.
+- **Candlestick chart** with a volume panel on the Price & trades tab (switch back to the line
+  view with the Chart menu). Buy and sell arrows sit just outside the candles.
+
+### Fixed
+- The Synthetic demo data gave different prices for the same dates when only the end date changed.
+  The same dates now always give the same prices. (Results from demo data differ from 0.1.0.)
+
 ## [0.1.0] - 2026-12-20
 
 First release.

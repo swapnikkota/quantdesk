@@ -45,7 +45,8 @@ To try it with no internet or keys, choose **Synthetic (offline demo)** as the d
 | Data sources | Yahoo Finance (free, no key), Alpaca (stocks + real option bars from Feb 2024), CSV folder, Synthetic demo data |
 | Equity strategies | Buy & hold, Moving-average crossover, RSI mean reversion, Momentum rotation, Donchian breakout |
 | Options strategies | Covered call, Cash-secured puts / wheel, Iron condor |
-| Results | Metric cards, equity + drawdown chart, price chart with trade markers, all fills, closed trades, monthly-returns heatmap, options summary, log, CSV/PNG export, run history |
+| Results | Metric cards, equity + drawdown chart, candlestick price chart with trade markers, all fills, closed trades, risk report (VaR/CVaR, rolling Sharpe, drawdowns), monthly-returns heatmap, options summary, log, CSV/PNG export, run history |
+| Research | Parameter sweeps over one or two settings with heatmaps and an out-of-sample check |
 | Headless | `python -m quantdesk run ...` command line runner |
 
 ### Alpaca keys
@@ -174,8 +175,17 @@ scripts/           release.py (cut a release), changelog_section.py
 .github/workflows/ ci.yml (tests on every push), release.yml (build + publish on tag)
 ```
 
+## Parameter sweeps and overfitting
+
+The **Parameter sweep** tab runs the selected strategy over a grid of one or two settings. Picking
+the best result from a sweep flatters it, because the settings were chosen on the same data used
+to score them. So by default the last 30% of the date range is **held out**: each setting is ranked
+on the earlier data and then re-tested on the held-out data it never saw. A setting that shines
+in-sample and falls apart out-of-sample was probably fitted to noise. Prefer settings that
+work well in both, and in a broad region of the heatmap, not a single lucky cell.
+
 ## Natural next steps
 
-Parameter optimization and walk-forward testing, a strategy comparison view, broker
+Walk-forward testing (repeating the sweep-then-test cycle through time), a strategy comparison view, broker
 connectors for paper and live trading (Alpaca's trading API is a natural first one), and a
 real implied-volatility source for option pricing before 2024.

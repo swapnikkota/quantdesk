@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import matplotlib.dates as mdates
 import matplotlib.ticker as mticker
+import numpy as np
 import pandas as pd
 
 from . import theme
@@ -44,38 +45,77 @@ def equity_chart(fig, result) -> None:
     fig.subplots_adjust(left=0.08, right=0.98, top=0.93, bottom=0.08)
 
 
-def price_chart(fig, result, symbol: str) -> None:
+def _x(dates):
+    """Matplotlib date numbers for a sequence of timestamps."""
+    return mdates.date2num(pd.DatetimeIndex(pd.to_datetime(dates)).to_pydatetime())
+
+
+def _candles(ax, df: pd.DataFrame) -> None:
+    x = _x(df.index)
+    o, h, l, c = (df[k].values for k in ("open", "high", "low", "close"))
+    up = c >= o
+    colors = np.where(up, theme.UP, theme.DOWN)
+    step = float(np.median(np.diff(x))) if len(x) > 1 else 1.0
+    ax.vlines(x, l, h, colors=colors, lw=0.8, zorder=2)
+    body = np.maximum(np.abs(c - o), (h - l).mean() * 0.02 + 1e-9)   # keep flat bars visible
+    ax.bar(x, body, bottom=np.minimum(o, c), width=step * 0.7, color=colors, linewidth=0, zorder=3)
+
+
+def price_chart(fig, result, symbol: str, style: str = "candles") -> None:
+    """Price with trade markers. ``style`` is "candles" (with volume) or "line"."""
     df = result.prices.get(symbol)
-    ax = fig.add_subplot(111)
     if df is None or df.empty:
+        ax = fig.add_subplot(111)
         ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
         return
-    ax.plot(df.index, df["close"], color=theme.TEXT, lw=1.0, alpha=0.85, label=symbol)
+    candles = style == "candles"
+    if candles:
+        gs = fig.add_gridspec(2, 1, height_ratios=[5, 1], hspace=0.05)
+        ax = fig.add_subplot(gs[0])
+        vol = fig.add_subplot(gs[1], sharex=ax)
+        _candles(ax, df)
+        x = _x(df.index)
+        vcol = np.where(df["close"].values >= df["open"].values, theme.UP, theme.DOWN)
+        step = float(np.median(np.diff(x))) if len(x) > 1 else 1.0
+        vol.bar(x, df["volume"].values, width=step * 0.7, color=vcol, alpha=0.55, linewidth=0)
+        vol.set_ylabel("Volume")
+        vol.yaxis.set_major_formatter(mticker.FuncFormatter(
+            lambda v, _p: f"{v/1e6:.0f}M" if v >= 1e6 else (f"{v/1e3:.0f}k" if v >= 1e3 else f"{v:.0f}")))
+        ax.tick_params(labelbottom=False)
+        ax.margins(x=0.01)
+    else:
+        ax = fig.add_subplot(111)
+        ax.plot(_x(df.index), df["close"], color=theme.TEXT, lw=1.0, alpha=0.85, label=symbol)
     f = result.fills
     if len(f):
         f = f[f["symbol"] == symbol].copy()
         f["date"] = pd.to_datetime(f["date"])
-        close = df["close"]
+        span = float(df["high"].max() - df["low"].min()) or 1.0
+        pad = span * 0.02
 
-        def y_at(dates):
-            return close.reindex(pd.DatetimeIndex(dates), method="nearest").values
+        def y_at(dates, col, sign=0):
+            return df[col].reindex(pd.DatetimeIndex(dates), method="nearest").values + sign * pad
 
         stock = f[f["kind"] == "stock"]
         for side, col, mk, lab in (("BUY", theme.UP, "^", "Buy shares"), ("SELL", theme.DOWN, "v", "Sell shares")):
-            s = stock[stock["side"] == side]
-            if len(s):
-                ax.scatter(s["date"], y_at(s["date"]), marker=mk, color=col, s=46, zorder=5,
-                           label=lab, edgecolors="none")
+            sel = stock[stock["side"] == side]
+            if len(sel):
+                # in candle view keep arrows clear of the candle: buys under the low, sells over the high
+                y = (y_at(sel["date"], "low" if side == "BUY" else "high", -1 if side == "BUY" else 1)
+                     if candles else y_at(sel["date"], "close"))
+                ax.scatter(_x(sel["date"]), y, marker=mk, color=col if not candles else theme.TEXT,
+                           s=46, zorder=6, label=lab, edgecolors=col if candles else "none", linewidths=1.2)
         opt = f[(f["kind"] == "option") & (f["multiplier"] > 1)]
         if len(opt):
             first = opt.drop_duplicates(subset=["date", "tag"])
-            ax.scatter(first["date"], y_at(first["date"]), marker="D", s=22, color=theme.OPTION, zorder=4,
-                       label="Option trade", edgecolors="none")
+            ax.scatter(_x(first["date"]), y_at(first["date"], "high", 2) if candles else y_at(first["date"], "close"),
+                       marker="D", s=22, color=theme.OPTION, zorder=5, label="Option trade", edgecolors="none")
         asg = f[f["kind"].isin(["assignment", "exercise"]) & (f["multiplier"] == 1)]
         if len(asg):
-            ax.scatter(asg["date"], y_at(asg["date"]), marker="X", s=60, color=theme.ASSIGN, zorder=6,
-                       label="Assignment / exercise", edgecolors="none")
+            ax.scatter(_x(asg["date"]), y_at(asg["date"], "low", -2) if candles else y_at(asg["date"], "close"),
+                       marker="X", s=60, color=theme.ASSIGN, zorder=7, label="Assignment / exercise",
+                       edgecolors="none")
     ax.set_title(f"{symbol} price & trades", loc="left", color=theme.TEXT, fontsize=10, fontweight="bold")
     ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=5, borderaxespad=0.2, handletextpad=0.3)
-    _date_axis(ax)
+    _date_axis(vol if candles else ax)
     fig.subplots_adjust(left=0.07, right=0.98, top=0.93, bottom=0.08)

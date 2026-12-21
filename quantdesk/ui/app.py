@@ -32,6 +32,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"QuantDesk {__version__} smoke test: {len(REGISTRY.strategies)} strategies, "
                   f"{len(REGISTRY.datasources)} data sources, {len(REGISTRY.panels)} panels, "
                   f"failed={bad}", flush=True)
-            app.exit(1 if bad or len(REGISTRY.strategies) < 8 else 0)
+            app.exit(1 if bad or len(REGISTRY.strategies) < 8 or len(REGISTRY.panels) < 3 else 0)
         QTimer.singleShot(1500, report)
     return app.exec()

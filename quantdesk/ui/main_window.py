@@ -21,6 +21,7 @@ from quantdesk.core.params import SecretParam
 from quantdesk.core.settings import BACKTEST_PARAMS, OPTION_MODEL_PARAMS
 
 from . import charts, theme
+from .sweep_tab import SweepTab
 from .update_ui import UpdateController
 from .widgets import CardGrid, ChartCanvas, DataFrameModel, ParamForm
 
@@ -258,6 +259,12 @@ class MainWindow(QMainWindow):
         self.price_symbol = QComboBox()
         self.price_symbol.currentTextChanged.connect(self._draw_price)
         prow.addWidget(self.price_symbol)
+        prow.addWidget(QLabel("Chart"))
+        self.price_style = QComboBox()
+        self.price_style.addItem("Candles", "candles")
+        self.price_style.addItem("Line", "line")
+        self.price_style.currentIndexChanged.connect(self._draw_price)
+        prow.addWidget(self.price_style)
         prow.addStretch(1)
         pv.addLayout(prow)
         self.price_canvas = ChartCanvas()
@@ -269,6 +276,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self._table(self.fills_model), "All fills")
         self.trades_model = DataFrameModel()
         self.tabs.addTab(self._table(self.trades_model), "Closed trades")
+
+        self.sweep_tab = SweepTab(self)
+        self.tabs.addTab(self.sweep_tab, "Parameter sweep")
 
         self._fixed_tabs = self.tabs.count()
         self.log_view = QPlainTextEdit()
@@ -370,6 +380,8 @@ class MainWindow(QMainWindow):
         saved = (self.state.get("strategy_params", {}) or {}).get(key, {})
         self.strategy_form = ParamForm(cls.params, saved)
         self.strategy_form_holder.addWidget(self.strategy_form)
+        if hasattr(self, "sweep_tab"):
+            self.sweep_tab.refresh()
 
     # ------------------------------------------------------------------ state
     def _restore(self) -> None:
@@ -407,36 +419,45 @@ class MainWindow(QMainWindow):
         config.set_many(values)
 
     # -------------------------------------------------------------------- run
-    def run(self) -> None:
-        if self.worker and self.worker.isRunning():
-            return
+    def collect_inputs(self) -> dict | None:
+        """Read the left-hand panel into ready-to-run objects, or show why that isn't possible."""
         syms = [s.strip().upper() for s in self.symbols.text().replace(";", ",").replace(" ", ",").split(",")
                 if s.strip()]
         if not syms:
             QMessageBox.warning(self, "QuantDesk", "Enter at least one symbol.")
-            return
+            return None
         start, end = self.start.date().toPython(), self.end.date().toPython()
         if start >= end:
             QMessageBox.warning(self, "QuantDesk", "The start date must be before the end date.")
-            return
+            return None
         try:
             src_cls = REGISTRY.datasources[self.source_combo.currentData()]
             source = src_cls(**self.source_form.values())
             if not self.use_cache.isChecked():
                 source.cacheable = False
             strat_cls = REGISTRY.strategies[self.strategy_combo.currentData()]
-            strategy = strat_cls(**self.strategy_form.values())
+            params = self.strategy_form.values()
+            strat_cls(**params)  # validate
             cfg = BacktestConfig(symbols=syms, start=start, end=end, interval=self.interval.currentText(),
                                  **self.bt_form.values(), **self.opt_form.values())
         except Exception as exc:
             QMessageBox.critical(self, "Invalid settings", str(exc))
+            return None
+        return {"symbols": syms, "source": source, "strategy_cls": strat_cls, "params": params, "cfg": cfg}
+
+    def run(self) -> None:
+        if self.worker and self.worker.isRunning():
             return
+        inp = self.collect_inputs()
+        if inp is None:
+            return
+        strategy = inp["strategy_cls"](**inp["params"])
         self._save_state()
         self.run_btn.setEnabled(False)
         self.run_btn.setText("Running…")
         self.progress.setValue(0)
-        self.statusBar().showMessage(f"Running {strategy.name} on {', '.join(syms)}…")
-        self.worker = BacktestWorker(strategy, source, cfg, self)
+        self.statusBar().showMessage(f"Running {strategy.name} on {', '.join(inp['symbols'])}…")
+        self.worker = BacktestWorker(strategy, inp["source"], inp["cfg"], self)
         self.worker.progress.connect(lambda f: self.progress.setValue(int(f * 1000)))
         self.worker.message.connect(self.statusBar().showMessage)
         self.worker.done.connect(self._finished)
@@ -519,7 +540,7 @@ class MainWindow(QMainWindow):
         res = getattr(self, "current", None)
         sym = self.price_symbol.currentText()
         if res is not None and sym:
-            self.price_canvas.draw_with(charts.price_chart, res, sym)
+            self.price_canvas.draw_with(charts.price_chart, res, sym, self.price_style.currentData())
 
     # ---------------------------------------------------------------- actions
     def export_results(self) -> None:

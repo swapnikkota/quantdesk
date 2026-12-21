@@ -35,6 +35,7 @@ BUILTIN_MODULES = [
     "quantdesk.strategies.indicators",
     "quantdesk.strategies.options.income",
     "quantdesk.panels.monthly_returns",
+    "quantdesk.panels.risk_report",
 ]
 
 
