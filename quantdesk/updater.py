@@ -18,6 +18,7 @@ import os
 import platform
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -77,9 +78,27 @@ def install_kind() -> str:
     return "pip"
 
 
+def _ssl_context() -> ssl.SSLContext:
+    """TLS context that trusts a known list of certificate authorities.
+
+    A packaged app has no system CA list for Python to find (macOS especially), so downloads
+    failed with CERTIFICATE_VERIFY_FAILED. We use the certifi bundle that ships inside the app.
+    SSL_CERT_FILE still wins, for people behind a corporate proxy with its own certificate.
+    """
+    cafile = os.environ.get("SSL_CERT_FILE")
+    if not cafile or not os.path.exists(cafile):
+        try:
+            import certifi
+
+            cafile = certifi.where()
+        except ImportError:
+            cafile = None
+    return ssl.create_default_context(cafile=cafile)
+
+
 def _get(url: str, accept: str = "application/octet-stream"):
     req = urllib.request.Request(url, headers={"User-Agent": f"QuantDesk/{__version__}", "Accept": accept})
-    return urllib.request.urlopen(req, timeout=TIMEOUT)
+    return urllib.request.urlopen(req, timeout=TIMEOUT, context=_ssl_context())
 
 
 def check(current: str = __version__) -> UpdateInfo | None:

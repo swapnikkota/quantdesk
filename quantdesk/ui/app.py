@@ -28,10 +28,13 @@ def main(argv: list[str] | None = None) -> int:
     win.show()
     if smoke:
         def report():
+            from quantdesk import updater
+
             bad = [p.name for p in REGISTRY.plugins if not p.ok]
+            certs = len(updater._ssl_context().get_ca_certs())
             print(f"QuantDesk {__version__} smoke test: {len(REGISTRY.strategies)} strategies, "
                   f"{len(REGISTRY.datasources)} data sources, {len(REGISTRY.panels)} panels, "
-                  f"failed={bad}", flush=True)
-            app.exit(1 if bad or len(REGISTRY.strategies) < 8 or len(REGISTRY.panels) < 3 else 0)
+                  f"{certs} trusted certificates, failed={bad}", flush=True)
+            app.exit(1 if bad or len(REGISTRY.strategies) < 8 or len(REGISTRY.panels) < 3 or certs < 50 else 0)
         QTimer.singleShot(1500, report)
     return app.exec()

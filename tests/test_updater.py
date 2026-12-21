@@ -114,3 +114,20 @@ def test_mac_swap_script(tmp_path):
 
 def test_install_kind_from_source():
     assert updater.install_kind() in ("source", "pip")
+
+
+def test_tls_context_has_trusted_certificates(monkeypatch):
+    """A packaged app has no system CA list; the context must carry its own (the 0.2.0 bug)."""
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    ctx = updater._ssl_context()
+    assert len(ctx.get_ca_certs()) > 50
+    assert ctx.verify_mode.name == "CERT_REQUIRED" and ctx.check_hostname
+
+
+def test_ssl_cert_file_override(monkeypatch, tmp_path):
+    import certifi
+
+    bundle = tmp_path / "corp.pem"
+    bundle.write_text(open(certifi.where()).read())
+    monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
+    assert updater._ssl_context().get_ca_certs()

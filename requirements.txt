@@ -4,4 +4,5 @@ numpy>=1.24
 matplotlib>=3.8
 yfinance>=0.2.40
 requests>=2.31
+certifi
 pytest>=8
