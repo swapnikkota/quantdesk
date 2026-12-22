@@ -3,6 +3,7 @@
     quantdesk                      launch the desktop app
     quantdesk list                 list strategies, data sources and plugins
     quantdesk universe build sp500_top7 --top 7     save the 7 largest S&P 500 stocks per sector
+    quantdesk universe import|export|check|show|list  work with saved stock lists
     quantdesk run --symbols @sp500_top7 ...         use a saved universe
     quantdesk run -s covered_call -d yahoo --symbols SPY --start 2020-01-01 --end 2024-12-31 \
                   -p call_delta=0.25 --set initial_cash=50000 --out results/
@@ -95,33 +96,64 @@ def cmd_run(args) -> int:
     return 0
 
 
+def _print_universe(uni) -> None:
+    for sec, syms in uni.by_sector.items():
+        print(f"{sec:26s} {', '.join(syms)}")
+    extra = []
+    if uni.rejected:
+        extra.append(f"{uni.rejected} failed the price/volume/history rules")
+    if uni.removed:
+        extra.append("dropped as near-duplicates: " + ", ".join(f"{a} (like {b}, {c:.2f})" for a, b, c in uni.removed))
+    print(f"\n{len(uni.symbols)} symbols" + (f" ({'; '.join(extra)})" if extra else ""))
+
+
 def cmd_universe(args) -> int:
     from quantdesk.core import universe as u
+    from pathlib import Path
 
     try:
         if args.action == "list":
             for n in u.list_universes() or ["(none saved)"]:
                 print(n)
-            return 0
-        if args.action == "show":
+        elif args.action == "show":
             uni = u.load_universe(args.name)
-            for sec, syms in uni.by_sector.items():
-                print(f"{sec:26s} {', '.join(syms)}")
-            print(f"\n{len(uni.symbols)} symbols, top {uni.top_n} per sector by {uni.metric}, built {uni.created}")
-            return 0
-        cons = u.fetch_constituents()
-        print(f"Ranking {len(cons)} stocks by {args.metric}…", file=sys.stderr)
-        scores = u.fetch_scores([c["symbol"] for c in cons], args.metric,
-                                progress=lambda d, t: print(f"\r  {d}/{t}", end="", file=sys.stderr))
-        print(file=sys.stderr)
-        uni = u.build_universe(cons, scores, args.top, args.metric)
-        path = u.save_universe(args.name, uni)
-    except u.UniverseError as exc:
+            _print_universe(uni)
+            print(f"built {uni.created}, {'top ' + str(uni.top_n) + ' per sector by ' + uni.metric if uni.top_n else uni.metric}")
+        elif args.action == "export":
+            text = u.universe_to_csv(u.load_universe(args.name))
+            if args.file:
+                Path(args.file).write_text(text)
+                print(f"Wrote {args.file}")
+            else:
+                print(text, end="")
+        elif args.action == "import":
+            if not args.file:
+                raise u.UniverseError("Give the file to import: quantdesk universe import NAME FILE")
+            uni = u.parse_symbol_file(Path(args.file).read_text(encoding="utf-8-sig"), args.name)
+            print(f"Saved {len(uni.symbols)} symbols to {u.save_universe(args.name, uni)}. Use it with --symbols @{args.name}")
+        elif args.action == "check":
+            uni = u.load_universe(args.name)
+            pairs = u.correlated_pairs(u.fetch_returns(uni.symbols, 2.0), args.max_corr)
+            for a, b, c in pairs:
+                print(f"{a:8s} {b:8s} {c:.2f}")
+            print(f"\n{len(pairs)} pairs at {args.max_corr:.2f} or more among {len(uni.symbols)} symbols")
+        else:  # build
+            f = u.Filters(min_price=args.min_price, min_dollar_volume=args.min_dollar_volume * 1e6,
+                          min_years=args.min_years, max_corr=args.max_corr)
+            last = [""]
+
+            def progress(stage, done, total):
+                if stage != last[0]:
+                    print(f"{stage}…", file=sys.stderr)
+                    last[0] = stage
+
+            uni = u.build_pipeline(args.top, args.metric, f, progress=progress)
+            path = u.save_universe(args.name, uni)
+            _print_universe(uni)
+            print(f"Saved to {path}. Use it with --symbols @{args.name}")
+    except (u.UniverseError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    for sec, syms in uni.by_sector.items():
-        print(f"{sec:26s} {', '.join(syms)}")
-    print(f"\n{len(uni.symbols)} symbols saved to {path}. Use it with --symbols @{args.name}")
     return 0
 
 
@@ -134,11 +166,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list", help="list plugins").set_defaults(fn=cmd_list)
-    un = sub.add_parser("universe", help="build, list or show top-N-per-sector stock lists")
-    un.add_argument("action", choices=["build", "list", "show"])
+    un = sub.add_parser("universe", help="build, list, show, import, export or check stock lists")
+    un.add_argument("action", choices=["build", "list", "show", "import", "export", "check"])
     un.add_argument("name", nargs="?", default="sp500_top7")
+    un.add_argument("file", nargs="?", help="file to import from / export to")
     un.add_argument("--top", type=int, default=7, help="stocks to keep per sector (default 7)")
     un.add_argument("--metric", default="market_cap", choices=["market_cap", "dollar_volume"])
+    un.add_argument("--min-price", type=float, default=10.0, help="skip cheaper stocks, dollars (0 = off, default 10)")
+    un.add_argument("--min-dollar-volume", type=float, default=20.0,
+                    help="skip stocks trading less than this many million dollars a day (0 = off, default 20)")
+    un.add_argument("--min-years", type=float, default=5.0, help="skip stocks with less history (0 = off, default 5)")
+    un.add_argument("--max-corr", type=float, default=0.90,
+                    help="drop a stock this correlated with a larger one kept (1 = off, default 0.90)")
     un.set_defaults(fn=cmd_universe)
     r = sub.add_parser("run", help="run a backtest headless")
     r.add_argument("-s", "--strategy", required=True)

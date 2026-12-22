@@ -11,7 +11,15 @@ shown in the app's update dialog. Add entries under **[Unreleased]** as you work
   downloads the S&P 500 list, ranks the stocks inside each of the 11 sectors (by market cap or by
   average daily dollar volume) and keeps the leaders. The default is the top 7 per sector, about 77
   stocks. Save the result by name, then type `@name` in the symbols box (or `--symbols @name` on the
-  command line) to reuse it. New command: `quantdesk universe build|list|show`.
+  command line) to reuse it.
+  - **Filters** applied before ranking: minimum price ($10), minimum average daily dollar volume
+    ($20 million) and minimum history (5 years). Set any of them to 0 to switch it off.
+  - **Near-duplicate removal:** a stock whose daily returns are 0.90 or more correlated with a larger
+    stock already kept (for example GOOG and GOOGL) is dropped, and the next-best stock in its sector
+    takes the slot. **Check correlation…** lists such pairs in any universe.
+  - **Import and export:** load your own symbols from a CSV or text file (**Import list…**) and
+    export any universe to CSV.
+  - Command line: `quantdesk universe build|list|show|import|export|check`.
 
 ## [0.2.1] - 2026-12-20
 

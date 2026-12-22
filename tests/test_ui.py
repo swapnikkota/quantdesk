@@ -107,3 +107,33 @@ def test_universe_dialog_and_symbols_box(win, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
     assert win.collect_inputs() is None
     win.symbols.setText("SPY")
+
+
+def test_universe_dialog_filters_import_export(win, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from quantdesk.core import universe as u
+    from quantdesk.ui.universe_dialog import UniverseDialog
+
+    monkeypatch.setenv("QUANTDESK_HOME", str(tmp_path))
+    dlg = UniverseDialog(win)
+    f = dlg.filters()
+    assert (f.min_price, f.min_dollar_volume, f.min_years, f.max_corr) == (10.0, 20e6, 5.0, 0.9)
+    dlg.dedupe.setChecked(False)
+    dlg.min_price.setValue(0)
+    f = dlg.filters()
+    assert f.max_corr == 1.0 and f.min_price == 0 and not f.uses_corr
+    lst = tmp_path / "mylist.csv"
+    lst.write_text("Symbol,Sector\nAAA,Tech\nBBB,Tech\nCCC,Energy\n")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(lst), ""))
+    dlg.import_file()
+    assert dlg.current.symbols == ["AAA", "BBB", "CCC"] and dlg.name.text() == "mylist"
+    assert dlg.export_btn.isEnabled() and dlg.corr_btn.isEnabled()
+    out = tmp_path / "out.csv"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), ""))
+    dlg.export_file()
+    assert out.read_text().splitlines()[0] == "Sector,Rank,Symbol"
+    dlg.save()
+    assert u.list_universes() == ["mylist"]
+    dlg.show()
+    assert not dlg.grab().isNull()

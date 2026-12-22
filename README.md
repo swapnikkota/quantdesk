@@ -161,12 +161,20 @@ python -m quantdesk run -s wheel -d yahoo --symbols SPY --start 2020-01-01 \
 ### Stock universes (top N per sector)
 
 ```
-quantdesk universe build sp500_top7 --top 7 --metric market_cap
+quantdesk universe build sp500_top7 --top 7 --metric market_cap     # filters + de-duplication on by default
+quantdesk universe build wide --top 10 --min-price 0 --max-corr 1   # same, with the filters switched off
+quantdesk universe import mine watchlist.csv                        # CSV (Symbol[,Sector]) or plain text
+quantdesk universe check sp500_top7 --max-corr 0.9                  # list near-duplicate pairs
+quantdesk universe export sp500_top7 out.csv
 quantdesk run -s momentum_rotation -d yahoo --symbols @sp500_top7 --start 2019-01-01
 ```
 
-The same thing is available in the app under **Universe…** next to the symbols box. The list is
-ranked when you press Build (market caps come from Yahoo), so it reflects *today's* leaders.
+The same things are in the app under **Universe…** next to the symbols box. Build does this, in order:
+download the S&P 500 list, drop stocks that fail the price, dollar-volume and history rules, rank
+inside each sector, then walk down the ranking and skip any stock that moves almost identically
+(daily-return correlation 0.90 or more over 2 years) to a larger one already kept.
+
+Market caps and prices come from Yahoo when you press Build, so the list reflects *today's* leaders.
 Backtesting today's winners over past years flatters long-only strategies (survivorship bias);
 compare against sector ETFs and treat part of any gap as bias. Typed symbols such as `SHOP.TO` are
 never rewritten; only the index list's `BRK.B` style names are converted to Yahoo's `BRK-B`.
