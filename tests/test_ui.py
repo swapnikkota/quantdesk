@@ -80,3 +80,30 @@ def test_one_parameter_sweep_draws_a_line(win):
                           REGISTRY.datasources["synthetic"](), "Total return %")
     win.sweep_tab._done(res)
     assert win.sweep_tab.table.rowCount() == 3
+
+
+def test_universe_dialog_and_symbols_box(win, tmp_path, monkeypatch):
+    from quantdesk.core import universe as u
+    from quantdesk.ui.universe_dialog import UniverseDialog
+
+    monkeypatch.setenv("QUANTDESK_HOME", str(tmp_path))
+    uni = u.Universe(top_n=2, by_sector={"Tech": ["AAA", "BBB"], "Energy": ["CCC"]})
+    u.save_universe("demo", uni)
+    dlg = UniverseDialog(win)
+    assert dlg.saved.currentText() == "demo"
+    dlg.load()
+    dlg.show()
+    assert not dlg.grab().isNull()  # really paints (a clashing attribute name once crashed here)
+    assert dlg.table.rowCount() == 2 and dlg.use_btn.isEnabled()
+    dlg.use()
+    assert dlg.symbols_text == "AAA, BBB, CCC"
+    win.symbols.setText("@demo, SPY")
+    win.start.setDate(win.end.date().addYears(-2))
+    inp = win.collect_inputs()
+    assert inp["symbols"] == ["AAA", "BBB", "CCC", "SPY"]
+    win.symbols.setText("@nope")
+    from PySide6.QtWidgets import QMessageBox
+
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: None)
+    assert win.collect_inputs() is None
+    win.symbols.setText("SPY")

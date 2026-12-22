@@ -2,6 +2,8 @@
 
     quantdesk                      launch the desktop app
     quantdesk list                 list strategies, data sources and plugins
+    quantdesk universe build sp500_top7 --top 7     save the 7 largest S&P 500 stocks per sector
+    quantdesk run --symbols @sp500_top7 ...         use a saved universe
     quantdesk run -s covered_call -d yahoo --symbols SPY --start 2020-01-01 --end 2024-12-31 \
                   -p call_delta=0.25 --set initial_cash=50000 --out results/
 """
@@ -66,8 +68,14 @@ def cmd_run(args) -> int:
     source = dcls(**{k: v for k, v in src_values.items() if k in {p.name for p in dcls.params}})
     strategy = scls(**_kv(args.param))
     settings = _coerce(BACKTEST_PARAMS + OPTION_MODEL_PARAMS, _kv(args.set))
+    from quantdesk.core import universe
+
+    try:
+        symbols = universe.expand_symbols(args.symbols)
+    except universe.UniverseError as exc:
+        raise SystemExit(str(exc))
     cfg = BacktestConfig(
-        symbols=[s for s in args.symbols.replace(" ", ",").split(",") if s],
+        symbols=symbols,
         start=datetime.strptime(args.start, "%Y-%m-%d").date(),
         end=datetime.strptime(args.end, "%Y-%m-%d").date() if args.end else date.today() - timedelta(days=1),
         interval=args.interval, **settings)
@@ -87,6 +95,36 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_universe(args) -> int:
+    from quantdesk.core import universe as u
+
+    try:
+        if args.action == "list":
+            for n in u.list_universes() or ["(none saved)"]:
+                print(n)
+            return 0
+        if args.action == "show":
+            uni = u.load_universe(args.name)
+            for sec, syms in uni.by_sector.items():
+                print(f"{sec:26s} {', '.join(syms)}")
+            print(f"\n{len(uni.symbols)} symbols, top {uni.top_n} per sector by {uni.metric}, built {uni.created}")
+            return 0
+        cons = u.fetch_constituents()
+        print(f"Ranking {len(cons)} stocks by {args.metric}…", file=sys.stderr)
+        scores = u.fetch_scores([c["symbol"] for c in cons], args.metric,
+                                progress=lambda d, t: print(f"\r  {d}/{t}", end="", file=sys.stderr))
+        print(file=sys.stderr)
+        uni = u.build_universe(cons, scores, args.top, args.metric)
+        path = u.save_universe(args.name, uni)
+    except u.UniverseError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for sec, syms in uni.by_sector.items():
+        print(f"{sec:26s} {', '.join(syms)}")
+    print(f"\n{len(uni.symbols)} symbols saved to {path}. Use it with --symbols @{args.name}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ("gui", "app"):
@@ -96,6 +134,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="quantdesk")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list", help="list plugins").set_defaults(fn=cmd_list)
+    un = sub.add_parser("universe", help="build, list or show top-N-per-sector stock lists")
+    un.add_argument("action", choices=["build", "list", "show"])
+    un.add_argument("name", nargs="?", default="sp500_top7")
+    un.add_argument("--top", type=int, default=7, help="stocks to keep per sector (default 7)")
+    un.add_argument("--metric", default="market_cap", choices=["market_cap", "dollar_volume"])
+    un.set_defaults(fn=cmd_universe)
     r = sub.add_parser("run", help="run a backtest headless")
     r.add_argument("-s", "--strategy", required=True)
     r.add_argument("-d", "--source", default="yahoo")

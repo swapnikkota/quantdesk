@@ -6,6 +6,13 @@ shown in the app's update dialog. Add entries under **[Unreleased]** as you work
 
 ## [Unreleased]
 
+### Added
+- **Stock universes: top N per sector.** The new **Universe…** button next to the symbols box
+  downloads the S&P 500 list, ranks the stocks inside each of the 11 sectors (by market cap or by
+  average daily dollar volume) and keeps the leaders. The default is the top 7 per sector, about 77
+  stocks. Save the result by name, then type `@name` in the symbols box (or `--symbols @name` on the
+  command line) to reuse it. New command: `quantdesk universe build|list|show`.
+
 ## [0.2.1] - 2026-12-20
 
 ### Fixed

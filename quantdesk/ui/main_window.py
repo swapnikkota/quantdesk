@@ -15,13 +15,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdi
                                QTableView, QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from quantdesk import __version__
-from quantdesk.core import REGISTRY, BacktestConfig, config, run_backtest
+from quantdesk.core import REGISTRY, BacktestConfig, config, run_backtest, universe
 from quantdesk.core.data import INTERVALS
 from quantdesk.core.params import SecretParam
 from quantdesk.core.settings import BACKTEST_PARAMS, OPTION_MODEL_PARAMS
 
 from . import charts, theme
 from .sweep_tab import SweepTab
+from .universe_dialog import UniverseDialog
 from .update_ui import UpdateController
 from .widgets import CardGrid, ChartCanvas, DataFrameModel, ParamForm
 
@@ -129,8 +130,15 @@ class MainWindow(QMainWindow):
         self.source_form: ParamForm | None = None
         lay.addWidget(QLabel("Symbols"))
         self.symbols = QLineEdit("SPY")
-        self.symbols.setPlaceholderText("e.g. SPY, QQQ, AAPL")
-        lay.addWidget(self.symbols)
+        self.symbols.setPlaceholderText("e.g. SPY, QQQ, AAPL  or  @my_universe")
+        self.symbols.setToolTip("Comma separated. @name expands to a saved universe (Universe… button).")
+        srow = QHBoxLayout()
+        srow.addWidget(self.symbols, 1)
+        self.universe_btn = QPushButton("Universe…")
+        self.universe_btn.setToolTip("Build or load a list of the top stocks in each sector")
+        self.universe_btn.clicked.connect(self.open_universe)
+        srow.addWidget(self.universe_btn)
+        lay.addLayout(srow)
         row = QHBoxLayout()
         self.start = QDateEdit(QDate(2019, 1, 1))
         self.end = QDateEdit(QDate.currentDate().addDays(-1))
@@ -418,11 +426,19 @@ class MainWindow(QMainWindow):
             values[f"source.{self.source_combo.currentData()}"] = self.source_form.values()
         config.set_many(values)
 
+    def open_universe(self):
+        dlg = UniverseDialog(self)
+        if dlg.exec() and dlg.symbols_text:
+            self.symbols.setText(dlg.symbols_text)
+
     # -------------------------------------------------------------------- run
     def collect_inputs(self) -> dict | None:
         """Read the left-hand panel into ready-to-run objects, or show why that isn't possible."""
-        syms = [s.strip().upper() for s in self.symbols.text().replace(";", ",").replace(" ", ",").split(",")
-                if s.strip()]
+        try:
+            syms = universe.expand_symbols(self.symbols.text())
+        except universe.UniverseError as exc:
+            QMessageBox.warning(self, "QuantDesk", str(exc))
+            return None
         if not syms:
             QMessageBox.warning(self, "QuantDesk", "Enter at least one symbol.")
             return None

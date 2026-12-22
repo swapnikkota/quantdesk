@@ -158,6 +158,19 @@ python -m quantdesk run -s wheel -d yahoo --symbols SPY --start 2020-01-01 \
     -p put_delta=0.25 -p dte=30 --set initial_cash=50000 --out results/
 ```
 
+### Stock universes (top N per sector)
+
+```
+quantdesk universe build sp500_top7 --top 7 --metric market_cap
+quantdesk run -s momentum_rotation -d yahoo --symbols @sp500_top7 --start 2019-01-01
+```
+
+The same thing is available in the app under **Universe…** next to the symbols box. The list is
+ranked when you press Build (market caps come from Yahoo), so it reflects *today's* leaders.
+Backtesting today's winners over past years flatters long-only strategies (survivorship bias);
+compare against sector ETFs and treat part of any gap as bias. Typed symbols such as `SHOP.TO` are
+never rewritten; only the index list's `BRK.B` style names are converted to Yahoo's `BRK-B`.
+
 ## Project layout
 
 ```
